@@ -1,0 +1,13 @@
+__pycache__
+*.pyc
+.env
+.git
+*.md
+test_*.py
+run_local.py
+build_village_db.py
+docker-compose.yml
+start.bat
+start_server.bat
+render.yaml
+index_old.html

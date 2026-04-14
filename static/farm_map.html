@@ -1,0 +1,339 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>CROP AI — Farm Mapping</title>
+<link rel="icon" href="/static/logo.png">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+<link rel="stylesheet" href="https://unpkg.com/leaflet-draw@1.0.4/dist/leaflet.draw.css"/>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+body{font-family:'Inter',sans-serif;background:#0f1923;color:#e0e0e0;height:100vh;display:flex;flex-direction:column}
+.top{display:flex;align-items:center;justify-content:space-between;padding:10px 20px;background:rgba(0,0,0,0.4);border-bottom:1px solid rgba(255,255,255,0.05)}
+.top .brand{display:flex;align-items:center;gap:8px}
+.top .brand img{height:28px;border-radius:6px}
+.top .brand span{color:#fff;font-size:0.95rem;font-weight:600}
+.top .back{padding:6px 14px;border:1px solid rgba(255,255,255,0.1);border-radius:6px;background:none;color:#aaa;font-size:0.75rem;cursor:pointer;font-family:'Inter',sans-serif;text-decoration:none}
+.top .back:hover{background:rgba(255,255,255,0.05);color:#fff}
+.main{flex:1;display:flex;overflow:hidden}
+#map{flex:1}
+.sidebar{width:360px;background:rgba(10,12,18,0.95);border-left:1px solid rgba(255,255,255,0.05);display:flex;flex-direction:column;overflow-y:auto}
+.sb-header{padding:16px;border-bottom:1px solid rgba(255,255,255,0.04)}
+.sb-header h2{font-size:0.9rem;font-weight:600;color:#fff}
+.sb-header p{font-size:0.68rem;color:rgba(255,255,255,0.3);margin-top:4px;line-height:1.5}
+.sb-section{padding:14px 16px;border-bottom:1px solid rgba(255,255,255,0.03)}
+.sb-section h3{font-size:0.75rem;font-weight:600;color:rgba(255,255,255,0.5);text-transform:uppercase;letter-spacing:0.04em;margin-bottom:8px}
+.stat-row{display:flex;justify-content:space-between;padding:5px 0;font-size:0.8rem}
+.stat-row .label{color:rgba(255,255,255,0.4)}
+.stat-row .value{color:#22c55e;font-weight:600}
+.village-info{padding:8px 12px;background:rgba(34,197,94,0.06);border:1px solid rgba(34,197,94,0.1);border-radius:8px;margin-top:8px;font-size:0.72rem;color:rgba(255,255,255,0.5);line-height:1.5}
+.crop-select{width:100%;padding:10px;border:1px solid rgba(255,255,255,0.08);border-radius:8px;background:rgba(10,12,18,0.95);color:#e0e0e0;font-size:0.82rem;font-family:'Inter',sans-serif;margin-top:8px}
+.crop-select option{background:#1a1f2e;color:#e0e0e0;padding:8px}
+.btn-calc{width:100%;padding:12px;border:none;border-radius:8px;background:#22c55e;color:#fff;font-size:0.85rem;font-weight:600;cursor:pointer;font-family:'Inter',sans-serif;margin-top:10px;transition:background 0.2s}
+.btn-calc:hover{background:#16a34a}
+.btn-calc:disabled{background:#333;cursor:not-allowed}
+.result-box{padding:12px;background:rgba(10,14,20,0.95);border:1px solid rgba(255,255,255,0.08);border-radius:8px;margin-top:10px;font-size:0.75rem;line-height:1.7;color:#c0c8d0;white-space:pre-wrap;max-height:400px;overflow-y:auto}
+.result-box::-webkit-scrollbar{width:3px}
+.result-box::-webkit-scrollbar-thumb{background:rgba(255,255,255,0.1);border-radius:3px}
+.btn-chat{width:100%;padding:10px;border:1px solid rgba(34,197,94,0.2);border-radius:8px;background:rgba(34,197,94,0.1);color:#22c55e;font-size:0.8rem;font-weight:500;cursor:pointer;font-family:'Inter',sans-serif;margin-top:8px;transition:all 0.2s}
+.btn-chat:hover{background:rgba(34,197,94,0.2)}
+.instructions{position:absolute;top:80px;left:50%;transform:translateX(-50%);z-index:1000;background:rgba(10,12,18,0.9);backdrop-filter:blur(12px);border:1px solid rgba(255,255,255,0.08);border-radius:10px;padding:14px 20px;text-align:center;pointer-events:none;transition:opacity 0.3s}
+.instructions.hidden{opacity:0}
+.instructions h3{color:#fff;font-size:0.85rem;margin-bottom:4px}
+.instructions p{color:rgba(255,255,255,0.4);font-size:0.7rem}
+@media(max-width:768px){.sidebar{width:100%;max-height:40vh}.main{flex-direction:column}}
+</style>
+</head>
+<body>
+<div class="top">
+    <div class="brand"><img src="/static/logo.png" alt=""><span>CROP AI — Farm Mapping</span></div>
+    <a href="/" class="back" id="backBtn" onclick="goBack(event)">Back to Chat</a>
+</div>
+<div class="main">
+    <div id="map"></div>
+    <div class="sidebar">
+        <div class="sb-header">
+            <h2>Farm Details</h2>
+            <p>Draw your farm boundary on the map using the polygon tool. We'll calculate exact area and give you crop-specific recommendations.</p>
+        </div>
+        <div class="sb-section" id="locationSection">
+            <h3>Location</h3>
+            <div class="stat-row"><span class="label">Village</span><span class="value" id="villageName">Detecting...</span></div>
+            <div class="stat-row"><span class="label">District</span><span class="value" id="districtName">—</span></div>
+            <div class="stat-row"><span class="label">State</span><span class="value" id="stateName">—</span></div>
+            <div class="stat-row"><span class="label">Coordinates</span><span class="value" id="coords">—</span></div>
+            <div class="village-info" id="villageInfo" style="display:none"></div>
+        </div>
+        <div class="sb-section" id="areaSection">
+            <h3>Farm Area</h3>
+            <div class="stat-row"><span class="label">Sq. Meters</span><span class="value" id="areaSqm">Draw polygon</span></div>
+            <div class="stat-row"><span class="label">Acres</span><span class="value" id="areaAcres">—</span></div>
+            <div class="stat-row"><span class="label">Bigha (UP)</span><span class="value" id="areaBigha">—</span></div>
+            <div class="stat-row"><span class="label">Hectare</span><span class="value" id="areaHectare">—</span></div>
+        </div>
+        <div class="sb-section">
+            <h3>Crop Planning</h3>
+            <select class="crop-select" id="cropSelect">
+                <option value="">Select crop...</option>
+                <option value="rice">Rice (Dhan)</option>
+                <option value="wheat">Wheat (Gehu)</option>
+                <option value="maize">Maize (Makka)</option>
+                <option value="potato">Potato (Aloo)</option>
+                <option value="sugarcane">Sugarcane (Ganna)</option>
+                <option value="mustard">Mustard (Sarson)</option>
+                <option value="chickpea">Chickpea (Chana)</option>
+                <option value="soybean">Soybean</option>
+                <option value="cotton">Cotton (Kapas)</option>
+                <option value="groundnut">Groundnut (Moongfali)</option>
+                <option value="okra">Okra (Bhindi)</option>
+            </select>
+            <button class="btn-calc" id="calcBtn" onclick="calculate()" disabled>Calculate Requirements</button>
+        </div>
+        <div class="sb-section" id="resultSection" style="display:none">
+            <h3>Calculation Results</h3>
+            <div class="result-box" id="resultBox"></div>
+            <button class="btn-chat" onclick="askCropAI()">Ask CROP AI about this farm</button>
+        </div>
+    </div>
+</div>
+<div class="instructions" id="instructions">
+    <h3>Draw your farm boundary</h3>
+    <p>Use the polygon tool (left side) to trace your field edges on the satellite map</p>
+</div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://unpkg.com/leaflet-draw@1.0.4/dist/leaflet.draw.js"></script>
+<script>
+// Init map
+const map = L.map('map').setView([26.8, 82.7], 14);
+
+// Google Satellite — original that worked well
+L.tileLayer('https://mt1.google.com/vt/lyrs=s&x={x}&y={y}&z={z}', {
+    maxZoom: 21
+}).addTo(map);
+
+// Google labels overlay — shows place names on top of satellite
+L.tileLayer('https://mt1.google.com/vt/lyrs=h&x={x}&y={y}&z={z}', {
+    maxZoom: 21
+}).addTo(map);
+
+// Drawing tools
+const drawnItems = new L.FeatureGroup();
+map.addLayer(drawnItems);
+const drawControl = new L.Control.Draw({
+    draw: {polygon: {shapeOptions: {color: '#22c55e', weight: 2, fillOpacity: 0.15}},
+           polyline: false, rectangle: false, circle: false, marker: false, circlemarker: false},
+    edit: {featureGroup: drawnItems}
+});
+map.addControl(drawControl);
+
+let farmAreaSqm = 0;
+let farmCenter = null;
+let detectedLocation = {village:'', district:'', state:'', lat:0, lon:0};
+
+// Geolocate user — try GPS first, then IP fallback
+if(navigator.geolocation){
+    navigator.geolocation.getCurrentPosition(
+        pos => {
+            map.setView([pos.coords.latitude, pos.coords.longitude], 18);
+            reverseGeocode(pos.coords.latitude, pos.coords.longitude);
+            L.marker([pos.coords.latitude, pos.coords.longitude]).addTo(map).bindPopup("You are here").openPopup();
+        },
+        err => {
+            // GPS failed — try IP geolocation
+            fetch('https://ipapi.co/json/').then(r=>r.json()).then(d=>{
+                if(d.latitude){
+                    map.setView([d.latitude, d.longitude], 16);
+                    reverseGeocode(d.latitude, d.longitude);
+                }
+            }).catch(()=>{});
+        },
+        {enableHighAccuracy: true, timeout: 10000, maximumAge: 0}
+    );
+} else {
+    fetch('https://ipapi.co/json/').then(r=>r.json()).then(d=>{
+        if(d.latitude){
+            map.setView([d.latitude, d.longitude], 16);
+            reverseGeocode(d.latitude, d.longitude);
+        }
+    }).catch(()=>{});
+}
+
+// On polygon drawn
+map.on(L.Draw.Event.CREATED, function(e) {
+    drawnItems.clearLayers();
+    drawnItems.addLayer(e.layer);
+    document.getElementById('instructions').classList.add('hidden');
+
+    // Calculate area
+    const latlngs = e.layer.getLatLngs()[0];
+    farmAreaSqm = calculateArea(latlngs);
+    farmCenter = e.layer.getBounds().getCenter();
+
+    // Display in all units
+    const acres = farmAreaSqm / 4047;
+    const bigha = acres / 0.6198; // UP bigha
+    const hectare = farmAreaSqm / 10000;
+
+    document.getElementById('areaSqm').textContent = Math.round(farmAreaSqm).toLocaleString();
+    document.getElementById('areaAcres').textContent = acres.toFixed(2);
+    document.getElementById('areaBigha').textContent = bigha.toFixed(2);
+    document.getElementById('areaHectare').textContent = hectare.toFixed(3);
+    document.getElementById('calcBtn').disabled = false;
+
+    reverseGeocode(farmCenter.lat, farmCenter.lng);
+});
+
+map.on(L.Draw.Event.DELETED, function() {
+    farmAreaSqm = 0;
+    document.getElementById('areaSqm').textContent = 'Draw polygon';
+    document.getElementById('areaAcres').textContent = '—';
+    document.getElementById('areaBigha').textContent = '—';
+    document.getElementById('areaHectare').textContent = '—';
+    document.getElementById('calcBtn').disabled = true;
+});
+
+function calculateArea(latlngs) {
+    // Shoelace formula on projected coordinates
+    let area = 0;
+    const n = latlngs.length;
+    for (let i = 0; i < n; i++) {
+        const j = (i + 1) % n;
+        const xi = latlngs[i].lng * 111320 * Math.cos(latlngs[i].lat * Math.PI / 180);
+        const yi = latlngs[i].lat * 110540;
+        const xj = latlngs[j].lng * 111320 * Math.cos(latlngs[j].lat * Math.PI / 180);
+        const yj = latlngs[j].lat * 110540;
+        area += xi * yj - xj * yi;
+    }
+    return Math.abs(area / 2);
+}
+
+async function reverseGeocode(lat, lng) {
+    document.getElementById('coords').textContent = `${lat.toFixed(4)}, ${lng.toFixed(4)}`;
+
+    let village = '', district = '', state = '', tehsil = '';
+
+    // Source 1: Nominatim (OSM) — free, global, good village names
+    try {
+        const r = await fetch(`https://nominatim.openstreetmap.org/reverse?lat=${lat}&lon=${lng}&format=json&zoom=18&addressdetails=1`, {
+            headers: {'Accept-Language': 'en'}
+        });
+        const d = await r.json();
+        const addr = d.address || {};
+        village = addr.hamlet || addr.village || addr.suburb || addr.neighbourhood || '';
+        district = addr.state_district || addr.county || '';
+        state = addr.state || '';
+        tehsil = addr.county || addr.municipality || addr.city_district || '';
+        if (village && (village === district || village === addr.town || village === addr.city)) {
+            const parts = (d.display_name || '').split(',').map(s => s.trim());
+            if (parts.length > 1 && parts[0] !== village) village = parts[0];
+        }
+    } catch(e) {}
+
+    // Source 2: Nominatim zoom=16 for nearest named settlement
+    if (!village || village === 'Unknown') {
+        try {
+            const r2 = await fetch(`https://nominatim.openstreetmap.org/reverse?lat=${lat}&lon=${lng}&format=json&zoom=16&addressdetails=1`, {
+                headers: {'Accept-Language': 'en'}
+            });
+            const d2 = await r2.json();
+            const addr2 = d2.address || {};
+            const v2 = addr2.village || addr2.hamlet || addr2.town || addr2.suburb || '';
+            if (v2 && v2 !== district) village = v2;
+            if (!village && d2.display_name) {
+                const parts = d2.display_name.split(',').map(s => s.trim());
+                if (parts[0] && parts[0] !== district) village = parts[0];
+            }
+            if (!district) district = addr2.state_district || addr2.county || '';
+            if (!state) state = addr2.state || '';
+        } catch(e) {}
+    }
+
+    // Source 3: BigDataCloud fallback
+    if (!village || village === 'Unknown') {
+        try {
+            const r3 = await fetch(`https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${lat}&longitude=${lng}&localityLanguage=en`);
+            const d3 = await r3.json();
+            village = d3.locality || d3.city || village;
+            district = d3.localityInfo?.administrative?.[3]?.name || district;
+            state = d3.principalSubdivision || state;
+        } catch(e) {}
+    }
+
+    document.getElementById('villageName').textContent = village || 'Unknown';
+    document.getElementById('districtName').textContent = district || '—';
+    document.getElementById('stateName').textContent = state || '—';
+
+    detectedLocation = {village: village||'', district: district||'', state: state||'', tehsil: tehsil||'', lat, lon: lng};
+
+    // Also call our server API — merges Nominatim+Google server-side too
+    try {
+        const vr = await fetch('/api/locate', {method: 'POST', headers: {'Content-Type':'application/json'},
+            body: JSON.stringify({lat, lon: lng})});
+        const vd = await vr.json();
+        if ((!village || village === 'Unknown') && vd.village) {
+            document.getElementById('villageName').textContent = vd.village;
+            detectedLocation.village = vd.village;
+        }
+        if ((!district || district === '—') && vd.district) {
+            document.getElementById('districtName').textContent = vd.district;
+            detectedLocation.district = vd.district;
+        }
+        if ((!state || state === '—') && vd.state) {
+            document.getElementById('stateName').textContent = vd.state;
+            detectedLocation.state = vd.state;
+        }
+        if (!detectedLocation.tehsil && vd.tehsil) detectedLocation.tehsil = vd.tehsil;
+    } catch(e) {}
+}
+
+async function calculate() {
+    const crop = document.getElementById('cropSelect').value;
+    if (!crop || farmAreaSqm === 0) return;
+
+    const acres = farmAreaSqm / 4047;
+    const r = await fetch('/api/farm_calc', {
+        method: 'POST', headers: {'Content-Type':'application/json'},
+        body: JSON.stringify({
+            crop: crop,
+            area_sqm: farmAreaSqm,
+            area_acres: acres,
+            village: document.getElementById('villageName').textContent,
+            district: document.getElementById('districtName').textContent,
+            lat: farmCenter ? farmCenter.lat : 0,
+            lon: farmCenter ? farmCenter.lng : 0
+        })
+    });
+    const data = await r.json();
+    document.getElementById('resultSection').style.display = 'block';
+    document.getElementById('resultBox').textContent = data.result || 'No data available for this crop.';
+}
+
+function askCropAI() {
+    const crop = document.getElementById('cropSelect').value;
+    const area = document.getElementById('areaAcres').textContent;
+    const village = document.getElementById('villageName').textContent;
+    const district = document.getElementById('districtName').textContent;
+    const state = document.getElementById('stateName').textContent;
+    const coords = document.getElementById('coords').textContent;
+    const q = `I have ${area} acres farm near ${village}, ${district}, ${state}. I want to grow ${crop}. Give me complete plan with exact fertilizer, water, seed, cost and expected profit.`;
+    const locData = encodeURIComponent(JSON.stringify({
+        village: village, district: district, state: state,
+        lat: farmCenter ? farmCenter.lat : 0, lon: farmCenter ? farmCenter.lng : 0
+    }));
+    window.location.href = `/?q=${encodeURIComponent(q)}&loc=${locData}`;
+}
+function goBack(e) {
+    e.preventDefault();
+    if (detectedLocation.village || detectedLocation.district) {
+        const locData = encodeURIComponent(JSON.stringify(detectedLocation));
+        window.location.href = `/?loc=${locData}`;
+    } else {
+        window.location.href = '/';
+    }
+}
+</script>
+</body>
+</html>

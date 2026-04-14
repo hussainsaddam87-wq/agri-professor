@@ -1,0 +1,22 @@
+version: "3.8"
+
+services:
+  cropai:
+    build: .
+    container_name: cropai-rurtech
+    ports:
+      - "5000:5000"
+    volumes:
+      # Mount knowledge base from host
+      - ../crop_ai/knowledge:/app/data:ro
+    environment:
+      - OLLAMA_URL=http://host.docker.internal:11434/api/generate
+      - MODEL_NAME=cropai-rurtech
+      - KB_PATH=/app/data/knowledge_base.json
+      - WHISPER_MODEL=base
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    restart: unless-stopped
+    labels:
+      - "com.rurtech.app=cropai"
+      - "com.rurtech.company=Aryans LLP"

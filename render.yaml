@@ -1,0 +1,15 @@
+services:
+  - type: web
+    name: agri-professor
+    runtime: docker
+    dockerfilePath: ./Dockerfile
+    plan: free
+    envVars:
+      - key: GROQ_API_KEY
+        sync: false
+      - key: KB_PATH
+        value: /app/data/knowledge_base.json
+      - key: MODEL_NAME
+        value: cropai-rurtech
+      - key: PYTHONUNBUFFERED
+        value: "1"
